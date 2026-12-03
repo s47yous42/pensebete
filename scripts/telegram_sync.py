@@ -214,10 +214,33 @@ def ask_claude(text, content, api_key):
     return {"action": "none"}
 
 
+_AVOID = ("whisper", "guard", "tts", "orpheus", "distil")
+_PREFER = ("gpt-oss-120b", "llama-3.3-70b", "llama-4-maverick", "llama-4-scout", "gpt-oss-20b", "qwen", "llama")
+
+
+def pick_groq_model(api_key):
+    """Choisit un modèle de chat disponible (les modèles Groq changent souvent)."""
+    forced = os.environ.get("GROQ_MODEL")
+    if forced:
+        return forced
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {api_key}"}
+    )
+    ids = [m["id"] for m in http_json(req).get("data", []) if not any(a in m["id"].lower() for a in _AVOID)]
+    print("Modèles Groq disponibles :", ", ".join(ids))
+    for pref in _PREFER:
+        for i in ids:
+            if pref in i.lower():
+                return i
+    if ids:
+        return ids[0]
+    raise RuntimeError("Aucun modèle de chat Groq disponible")
+
+
 def ask_groq(text, content, api_key):
     """LLM gratuit via Groq (API compatible OpenAI) avec appel d'outil."""
     body = {
-        "model": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        "model": pick_groq_model(api_key),
         "temperature": 0.2,
         "messages": [{"role": "system", "content": _system(content)}, {"role": "user", "content": text}],
         "tools": [{"type": "function", "function": {
@@ -268,13 +291,14 @@ def main():
     state = load(STATE, {"offset": 0})
     res = tg(token, "getUpdates", offset=state["offset"], timeout=0, allowed_updates=json.dumps(["message"]))
     changed = False
+    fails = state.setdefault("fails", {})
     for upd in res.get("result", []):
-        state["offset"] = upd["update_id"] + 1
         msg = upd.get("message") or {}
         chat_id = str((msg.get("chat") or {}).get("id", ""))
         sender = str((msg.get("from") or {}).get("id", ""))
         if sender not in allowed:
             print(f"Message ignoré (expéditeur non autorisé : {sender})")
+            state["offset"] = upd["update_id"] + 1
             continue
         now = datetime.fromtimestamp(msg.get("date", 0), timezone.utc).isoformat()
         text = msg.get("text") or msg.get("caption") or ""
@@ -304,7 +328,14 @@ def main():
                 reply, mod = None, False
         except Exception as e:
             print("Erreur de traitement :", repr(e))
-            reply, mod = "Une erreur est survenue, réessaie dans un instant.", False
+            n = fails.get(str(upd["update_id"]), 0) + 1
+            if n < 3:  # on réessaie au prochain passage au lieu de perdre le message
+                fails[str(upd["update_id"])] = n
+                print(f"Tentative {n}/3 échouée, le message sera retraité.")
+                break
+            reply, mod = "Une erreur est survenue (3 essais), renvoie ton message.", False
+        state["offset"] = upd["update_id"] + 1
+        fails.pop(str(upd["update_id"]), None)
         if reply:
             reply = prefix + reply
         changed |= mod
