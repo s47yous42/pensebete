@@ -1,0 +1,18 @@
+{
+  "title": "Pense-bête",
+  "sections": [
+    {
+      "id": "ia-batiment",
+      "title": "IA Bâtiment",
+      "items": [
+        {
+          "id": "1",
+          "title": "Bienvenue dans la rubrique IA Bâtiment",
+          "body": "Cette rubrique rassemble les usages de l'intelligence artificielle dans le bâtiment : chiffrage, BIM, suivi de chantier, sécurité, rénovation énergétique… Les contenus sont ajoutés depuis Telegram.",
+          "url": "",
+          "date": "2026-12-03T12:00:00+00:00"
+        }
+      ]
+    }
+  ]
+}

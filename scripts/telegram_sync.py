@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Synchronise les messages Telegram (bot BotFather) vers site/data/content.json.
+
+Commandes (envoyées au bot, uniquement par les IDs autorisés) :
+  /rubrique Nom de la rubrique        -> crée une rubrique
+  /supprimer Nom de la rubrique       -> supprime une rubrique
+  /liste                              -> liste les rubriques
+  /aide                               -> aide
+  Message libre :
+      #Nom de la rubrique             (1re ligne, crée la rubrique si besoin)
+      Titre de l'article              (2e ligne)
+      Contenu...                      (lignes suivantes, un lien http(s) est détecté)
+"""
+import json, os, re, sys, unicodedata, urllib.parse, urllib.request
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CONTENT = os.path.join(ROOT, "site", "data", "content.json")
+STATE = os.path.join(ROOT, "data", "state.json")
+URL_RE = re.compile(r"https?://\S+")
+
+HELP = (
+    "Commandes :\n"
+    "/rubrique Nom — créer une rubrique\n"
+    "/supprimer Nom — supprimer une rubrique\n"
+    "/liste — voir les rubriques\n\n"
+    "Ajouter un article :\n#Rubrique\nTitre\nContenu (liens https:// détectés)"
+)
+
+
+def slugify(text):
+    t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "rubrique"
+
+
+def load(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def find_section(content, name):
+    sid = slugify(name)
+    return next((s for s in content["sections"] if s["id"] == sid), None)
+
+
+def ensure_section(content, name):
+    s = find_section(content, name)
+    if not s:
+        s = {"id": slugify(name), "title": name.strip(), "items": []}
+        content["sections"].append(s)
+    return s
+
+
+def handle(content, text, now):
+    """Applique un message au contenu. Retourne (réponse, modifié)."""
+    text = (text or "").strip()
+    if not text:
+        return None, False
+    first, _, rest = text.partition("\n")
+    cmd, _, arg = first.partition(" ")
+    cmd = cmd.split("@")[0].lower()
+    arg = arg.strip()
+
+    if cmd in ("/start", "/aide", "/help"):
+        return HELP, False
+    if cmd == "/liste":
+        names = ", ".join(s["title"] for s in content["sections"]) or "aucune"
+        return f"Rubriques : {names}", False
+    if cmd == "/rubrique":
+        if not arg:
+            return "Usage : /rubrique Nom", False
+        existed = find_section(content, arg)
+        ensure_section(content, arg)
+        return (f"La rubrique « {arg} » existe déjà.", False) if existed else (f"Rubrique « {arg} » créée.", True)
+    if cmd == "/supprimer":
+        s = find_section(content, arg) if arg else None
+        if not s:
+            return "Rubrique introuvable.", False
+        content["sections"].remove(s)
+        return f"Rubrique « {s['title']} » supprimée.", True
+    if first.startswith("#"):
+        name = first.lstrip("#").strip()
+        lines = [l for l in rest.split("\n")]
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        if not name or not lines:
+            return "Format : #Rubrique, puis le titre, puis le contenu.", False
+        title = lines[0].strip()
+        body = "\n".join(lines[1:]).strip()
+        m = URL_RE.search(text)
+        url = m.group(0) if m else ""
+        sec = ensure_section(content, name)
+        n = max([int(i["id"]) for s in content["sections"] for i in s["items"] if str(i["id"]).isdigit()] or [0]) + 1
+        sec["items"].insert(0, {"id": str(n), "title": title, "body": body, "url": url, "date": now})
+        return f"Ajouté dans « {sec['title']} » : {title}", True
+    return "Message non reconnu. Tape /aide.", False
+
+
+def tg(token, method, **params):
+    data = urllib.parse.urlencode(params).encode()
+    with urllib.request.urlopen(
+        urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", data=data), timeout=30
+    ) as r:
+        return json.load(r)
+
+
+def main():
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    allowed = {x.strip() for x in os.environ.get("TELEGRAM_ALLOWED_IDS", "").split(",") if x.strip()}
+    if not token:
+        print("TELEGRAM_BOT_TOKEN absent : rien à faire.")
+        return 0
+    if not allowed:
+        print("TELEGRAM_ALLOWED_IDS absent : refus par sécurité.", file=sys.stderr)
+        return 1
+
+    content = load(CONTENT, {"title": "Pense-bête", "sections": []})
+    state = load(STATE, {"offset": 0})
+    res = tg(token, "getUpdates", offset=state["offset"], timeout=0, allowed_updates=json.dumps(["message"]))
+    changed = False
+    for upd in res.get("result", []):
+        state["offset"] = upd["update_id"] + 1
+        msg = upd.get("message") or {}
+        chat_id = str((msg.get("chat") or {}).get("id", ""))
+        sender = str((msg.get("from") or {}).get("id", ""))
+        if sender not in allowed:
+            print(f"Message ignoré (expéditeur non autorisé : {sender})")
+            continue
+        now = datetime.fromtimestamp(msg.get("date", 0), timezone.utc).isoformat()
+        reply, mod = handle(content, msg.get("text") or msg.get("caption"), now)
+        changed |= mod
+        if reply:
+            try:
+                tg(token, "sendMessage", chat_id=chat_id, text=reply)
+            except Exception as e:  # la réponse n'est pas critique
+                print("Réponse échouée :", e)
+    if changed:
+        save(CONTENT, content)
+    save(STATE, state)
+    print("Contenu modifié." if changed else "Aucun changement de contenu.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
