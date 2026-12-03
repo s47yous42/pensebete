@@ -51,6 +51,11 @@
       "id": "kabylie",
       "title": "Kabylie",
       "items": []
+    },
+    {
+      "id": "france",
+      "title": "France",
+      "items": []
     }
   ]
 }
