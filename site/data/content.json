@@ -62,6 +62,13 @@
       "title": "Mécanique",
       "items": [
         {
+          "id": "4",
+          "title": "Disponibilité Wasim pour montage pièces",
+          "body": "Nous avons reçu les joints, l'électrovalve et la van du Porsche Cayenne ainsi que toutes les pièces de la Merco. Il faut demander à Wasim quand il est disponible pour les installer.",
+          "url": "",
+          "date": "2026-12-03T15:58:16+00:00"
+        },
+        {
           "id": "3",
           "title": "Payer Wassim",
           "body": "Il ne faut pas oublier de payer Wassim.",
