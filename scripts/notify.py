@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Envoie les confirmations Telegram en attente, après la publication du site."""
+"""Alerte Telegram quand la publication du site a échoué (aucune confirmation en cas de succès)."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telegram_sync import send
@@ -9,7 +9,7 @@ ok = os.environ.get("DEPLOY_RESULT") == "success"
 site = os.environ.get("SITE_URL", "")
 for item in json.loads(os.environ.get("PENDING") or "[]"):
     if ok:
-        text = item["text"] + "\n✅ Publié sur le site" + (f" : {site}" if site else "")
+        continue
     else:
         text = item["text"] + "\n⚠️ Enregistré, mais la publication du site a échoué. Elle sera refaite au prochain message ou via Actions → Run workflow."
     send(token, item["chat_id"], text)
