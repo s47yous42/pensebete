@@ -2,7 +2,7 @@ name: Sync Telegram + Déploiement Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/magical-ptolemy-oekzwj]
   schedule:
     - cron: "*/5 * * * *"   # relève les nouveaux messages Telegram
   workflow_dispatch:
@@ -24,8 +24,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
       - name: Récupérer les messages Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
