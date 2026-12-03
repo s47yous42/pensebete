@@ -47,6 +47,8 @@ a { color: inherit; }
 }
 main { padding: 48px 40px 120px 48px; min-width: 0; outline: none; }
 
+.top { display: flex; flex-direction: column; gap: 28px; }
+.stub .t { display: none; }
 .brand { text-decoration: none; font: 800 1.35rem/1 var(--display); font-stretch: 125%; letter-spacing: -.01em; }
 .search input {
   width: 100%; padding: 13px 14px; font: 500 1rem var(--display);
@@ -115,35 +117,46 @@ mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: 
   .shell { max-width: 1320px; }
 }
 
-/* ---------- mobile et tablette ---------- */
+/* ---------- mobile et tablette : lecture d'un seul tenant ---------- */
 @media (max-width: 859px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .rail { display: contents; }
-  .brand { padding: 16px 16px 0; }
-  .search { padding: 12px 16px 4px; }
+  .top { flex-direction: row; align-items: center; gap: 14px; padding: 10px 16px; }
+  .brand { font-size: 1.1rem; white-space: nowrap; }
+  .search { flex: 1; min-width: 0; }
   nav { position: sticky; top: 0; z-index: 5; background: var(--page); border-bottom: 1px solid var(--rule); }
-  .brand { font-size: 1.15rem; }
-  .track { overflow-x: auto; scrollbar-width: none; padding: 0 16px; }
+  .track { overflow-x: auto; scrollbar-width: none; padding: 0 16px; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); }
   .track::-webkit-scrollbar { display: none; }
   #index { display: flex; border-left: 0; width: max-content; }
   #index a { padding: 10px 14px 12px; white-space: nowrap; gap: 8px; }
   #index li:first-child a { padding-left: 0; }
   .marker { left: 0; top: auto; bottom: 0; height: 3px; width: var(--mw, 0); transform: translateX(var(--mx, 0)); transition: transform .28s cubic-bezier(.3, .7, .2, 1), width .28s cubic-bezier(.3, .7, .2, 1); }
-  main { padding: 28px 16px 96px; }
-  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .track { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); }
+  main { padding: 20px 16px calc(72px + env(safe-area-inset-bottom)); }
+  .head { padding-bottom: 14px; border-bottom-width: 2px; }
+  .head h1 { font-size: 1.9rem; }
+  .head h1.compact { font-size: 1.4rem; }
+  .head p { margin-top: 6px; font-size: .9rem; }
+  .head .last { display: none; }
+  /* le texte s'affiche en entier : plus de « Lire la suite » */
+  .text.clamp { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
+  .more { display: none !important; }
 }
 @media (max-width: 599px) {
-  .note { grid-template-columns: minmax(0, 1fr); padding: 24px 0; }
-  .stub { flex-direction: row; align-items: baseline; gap: 8px; margin-bottom: 8px; padding: 0; }
-  .stub .d { font-size: 1.6rem; }
-  .stub .m, .stub .y { margin: 0; }
+  .note { grid-template-columns: minmax(0, 1fr); padding: 18px 0 20px; }
+  .stub { flex-direction: row; align-items: baseline; gap: 6px; margin-bottom: 4px; padding: 0; }
+  .stub .d { font-size: 1.05rem; }
+  .stub .m, .stub .y, .stub .t { margin: 0; font-size: .9rem; }
+  .stub .t { display: inline; margin-left: 4px; font: 500 .9rem var(--display); color: var(--muted); }
+  .note h3 { font-size: 1.2rem; margin-bottom: 6px; max-width: none; }
+  .text { max-width: none; }
+  .meta { margin-top: 8px; }
+  .meta .time { display: none; }
 }
 @media (min-width: 600px) and (max-width: 859px) {
-  .brand { padding-inline: 32px; }
-  .search { padding-inline: 32px; max-width: 520px; }
+  .top { padding-inline: 32px; }
+  .search { max-width: 420px; }
   .track { padding-inline: 32px; }
-  main { padding: 36px 32px 96px; }
+  main { padding: 28px 32px calc(72px + env(safe-area-inset-bottom)); }
   .note { grid-template-columns: 76px minmax(0, 1fr); column-gap: 22px; }
   .stub .d { font-size: 2.1rem; }
 }

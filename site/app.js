@@ -132,6 +132,7 @@
     t.appendChild(el("span", "d", String(d.getDate()).padStart(2, "0")));
     t.appendChild(el("span", "m", d.toLocaleDateString("fr-FR", { month: "short" })));
     if (d.getFullYear() !== new Date().getFullYear()) t.appendChild(el("span", "y", String(d.getFullYear())));
+    t.appendChild(el("span", "t", d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
     return t;
   }
 
@@ -163,7 +164,7 @@
       if (showSection) {
         var r = el("a", null, n.s.title); r.href = "#" + encodeURIComponent(n.s.id); meta.appendChild(r);
       }
-      if (!isNaN(d)) meta.appendChild(el("span", null, d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
+      if (!isNaN(d)) meta.appendChild(el("span", "time", d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
       body.appendChild(meta);
     }
     art.appendChild(body);
@@ -178,10 +179,14 @@
     });
   }
 
-  function head(title, sub, withClear) {
+  function head(title, sub, withClear, extra) {
     headEl.replaceChildren();
     headEl.appendChild(el("h1", withClear ? "compact" : null, title));
-    if (sub) headEl.appendChild(el("p", null, sub));
+    if (sub || extra) {
+      var line = el("p", null, sub || "");
+      if (extra) line.appendChild(el("span", "last", (sub ? ", " : "") + extra));
+      headEl.appendChild(line);
+    }
     if (withClear) {
       var c = el("button", "clear", "Effacer la recherche"); c.type = "button";
       c.addEventListener("click", function () { qEl.value = ""; query = ""; render(); qEl.focus(); });
@@ -222,13 +227,13 @@
     } else if (current.kind === "section") {
       notes = allNotes().filter(function (n) { return n.s.id === current.section.id; });
       showSection = false;
-      head(current.section.title, notes.length ? plural(notes.length, "note", "notes") + ", " + lastLabel(notes) : "");
+      head(current.section.title, notes.length ? plural(notes.length, "note", "notes") : "", false, lastLabel(notes));
       document.title = current.section.title + " — " + data.title;
       if (!notes.length) listEl.appendChild(statePara("Rien dans « " + current.section.title + " » pour l'instant. ", "Dicte une note à ton bot Telegram pour la remplir."));
     } else {
       notes = allNotes();
       showSection = true;
-      head("Toutes les notes", notes.length ? plural(notes.length, "note", "notes") + " dans " + plural(data.sections.length, "rubrique", "rubriques") + ", " + lastLabel(notes) : "");
+      head("Toutes les notes", notes.length ? plural(notes.length, "note", "notes") + " dans " + plural(data.sections.length, "rubrique", "rubriques") : "", false, lastLabel(notes));
       document.title = data.title;
       if (!notes.length) listEl.appendChild(statePara("Aucune note pour l'instant. ", "Dicte ta première note à ton bot Telegram."));
     }
