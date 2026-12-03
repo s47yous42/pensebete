@@ -10,6 +10,19 @@
     mainEl = document.getElementById("notes");
   var data = { title: "Pense-bête", sections: [] };
   var query = "";
+  // « Traité » est mémorisé sur cet appareil (localStorage), il n'est pas partagé entre appareils.
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function loadDone() { try { return new Set(JSON.parse(load("pensebete.done") || "[]")); } catch (e) { return new Set(); } }
+  function loadFilter() { var f = load("pensebete.filter"); return f === "done" || f === "all" ? f : "todo"; }
+  var doneSet = loadDone(), filter = loadFilter(), view = { notes: [], filterable: false }, filterEl = null;
+  function noteKey(n) { return n.s.id + "/" + n.it.id; }
+  function isDone(n) { return doneSet.has(noteKey(n)); }
+  function counts() {
+    var c = { todo: 0, done: 0, all: view.notes.length };
+    view.notes.forEach(function (n) { if (isDone(n)) c.done++; else c.todo++; });
+    return c;
+  }
   var reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- utilitaires ---------- */
@@ -89,7 +102,7 @@
   /* ---------- rendu ---------- */
   function renderIndex(current) {
     indexEl.replaceChildren();
-    var total = allNotes().length;
+    var total = allNotes().filter(function (n) { return !isDone(n); }).length;
     function entry(href, label, n, active) {
       var li = el("li"), a = el("a");
       a.href = href;
@@ -100,7 +113,7 @@
     }
     entry("#tout", "Toutes les notes", total, !query && current.kind === "all");
     data.sections.forEach(function (s) {
-      entry("#" + encodeURIComponent(s.id), s.title, s.items.length, !query && current.kind === "section" && current.section.id === s.id);
+      entry("#" + encodeURIComponent(s.id), s.title, s.items.filter(function (it) { return !doneSet.has(s.id + "/" + it.id); }).length, !query && current.kind === "section" && current.section.id === s.id);
     });
     placeMarker();
     updateFades();
@@ -167,6 +180,17 @@
       if (!isNaN(d)) meta.appendChild(el("span", "time", d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
       body.appendChild(meta);
     }
+    var lab = el("label", "done"), cb = el("input");
+    cb.type = "checkbox"; cb.checked = isDone(n);
+    art.classList.toggle("is-done", cb.checked);
+    cb.addEventListener("change", function () {
+      if (cb.checked) doneSet.add(noteKey(n)); else doneSet.delete(noteKey(n));
+      store("pensebete.done", JSON.stringify(Array.from(doneSet)));
+      art.classList.toggle("is-done", cb.checked);
+      updateChrome();
+    });
+    lab.appendChild(cb); lab.appendChild(el("span", null, "Traité"));
+    body.appendChild(lab);
     art.appendChild(body);
     return art;
   }
@@ -183,7 +207,8 @@
     headEl.replaceChildren();
     headEl.appendChild(el("h1", withClear ? "compact" : null, title));
     if (sub || extra) {
-      var line = el("p", null, sub || "");
+      var line = el("p");
+      line.appendChild(el("span", "cnt", sub || ""));
       if (extra) line.appendChild(el("span", "last", (sub ? ", " : "") + extra));
       headEl.appendChild(line);
     }
@@ -192,6 +217,34 @@
       c.addEventListener("click", function () { qEl.value = ""; query = ""; render(); qEl.focus(); });
       headEl.appendChild(c);
     }
+  }
+
+  function subText(c) {
+    if (c.todo) return plural(c.todo, "note à traiter", "notes à traiter");
+    return c.all ? "Tout est traité" : "";
+  }
+
+  function filterBar(c) {
+    var g = el("div", "filter");
+    g.setAttribute("role", "group"); g.setAttribute("aria-label", "Afficher les notes");
+    [["todo", "À traiter"], ["done", "Traitées"], ["all", "Toutes"]].forEach(function (x) {
+      var b = el("button", null, x[1]);
+      b.type = "button"; b.dataset.f = x[0]; b.setAttribute("aria-pressed", String(filter === x[0]));
+      b.appendChild(el("span", "n", String(c[x[0]])));
+      b.addEventListener("click", function () { filter = x[0]; store("pensebete.filter", filter); render(); });
+      g.appendChild(b);
+    });
+    return g;
+  }
+
+  // Après une coche : on met à jour les compteurs sans faire disparaître la note (on peut annuler).
+  function updateChrome() {
+    renderIndex(route());
+    if (!view.filterable || !filterEl) return;
+    var c = counts();
+    filterEl.querySelectorAll("button").forEach(function (b) { b.querySelector(".n").textContent = String(c[b.dataset.f]); });
+    var cnt = headEl.querySelector(".cnt");
+    if (cnt) cnt.textContent = subText(c);
   }
 
   function lastLabel(notes) {
@@ -213,6 +266,7 @@
       return;
     }
 
+    view.filterable = false;
     if (ts.length) {
       notes = allNotes().filter(function (n) {
         var hay = fold(n.it.title + " " + (n.it.body || "") + " " + n.s.title);
@@ -224,18 +278,26 @@
       head(title, sub, true);
       document.title = title + " — " + data.title;
       if (!notes.length) listEl.appendChild(statePara("Aucune note ne contient ces mots. ", "Essaie un seul mot ou vérifie l'orthographe."));
-    } else if (current.kind === "section") {
-      notes = allNotes().filter(function (n) { return n.s.id === current.section.id; });
-      showSection = false;
-      head(current.section.title, notes.length ? plural(notes.length, "note", "notes") : "", false, lastLabel(notes));
-      document.title = current.section.title + " — " + data.title;
-      if (!notes.length) listEl.appendChild(statePara("Rien dans « " + current.section.title + " » pour l'instant. ", "Dicte une note à ton bot Telegram pour la remplir."));
     } else {
-      notes = allNotes();
-      showSection = true;
-      head("Toutes les notes", notes.length ? plural(notes.length, "note", "notes") + " dans " + plural(data.sections.length, "rubrique", "rubriques") : "", false, lastLabel(notes));
-      document.title = data.title;
-      if (!notes.length) listEl.appendChild(statePara("Aucune note pour l'instant. ", "Dicte ta première note à ton bot Telegram."));
+      var isSection = current.kind === "section";
+      notes = isSection ? allNotes().filter(function (n) { return n.s.id === current.section.id; }) : allNotes();
+      showSection = !isSection;
+      view.notes = notes; view.filterable = true;
+      var c = counts();
+      title = isSection ? current.section.title : "Toutes les notes";
+      head(title, subText(c), false, lastLabel(notes));
+      document.title = isSection ? current.section.title + " — " + data.title : data.title;
+      if (c.all) { filterEl = filterBar(c); headEl.appendChild(filterEl); }
+      notes = notes.filter(function (n) { return filter === "all" || (filter === "done" ? isDone(n) : !isDone(n)); });
+      if (!c.all) {
+        listEl.appendChild(isSection
+          ? statePara("Rien dans « " + current.section.title + " » pour l'instant. ", "Dicte une note à ton bot Telegram pour la remplir.")
+          : statePara("Aucune note pour l'instant. ", "Dicte ta première note à ton bot Telegram."));
+      } else if (!notes.length) {
+        listEl.appendChild(filter === "done"
+          ? statePara("Aucune note traitée. ", "Coche « Traité » sous une note pour la ranger ici.")
+          : statePara("Tout est traité. ", "Les notes cochées sont dans « Traitées »."));
+      }
     }
 
     var frag = document.createDocumentFragment();

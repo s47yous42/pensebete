@@ -107,6 +107,14 @@ main { padding: 48px 40px 120px 48px; min-width: 0; outline: none; }
 }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font: 500 .875rem var(--display); color: var(--muted); }
 .meta a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
+.filter { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 14px; }
+.filter button { padding: 8px 0 7px; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; font: 600 .95rem var(--display); color: var(--muted); }
+.filter button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.filter .n { margin-left: 6px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.done { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; min-height: 40px; cursor: pointer; font: 600 .95rem var(--display); user-select: none; }
+.done input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.note.is-done .stub, .note.is-done .text, .note.is-done .src { opacity: .5; }
+.note.is-done h3 { opacity: .55; text-decoration: line-through; text-decoration-thickness: 2px; }
 mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: 2px; }
 
 .state { margin: 36px 0 0; max-width: 46ch; color: var(--muted); font: 500 1.05rem/1.5 var(--display); }
@@ -167,6 +175,8 @@ mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: 
   .more, .clear { min-height: 44px; display: inline-flex; align-items: center; }
   .src, .meta a { min-height: 44px; display: inline-flex; align-items: center; }
   .meta { gap: 0 20px; }
+  .filter button { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+  .done { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
