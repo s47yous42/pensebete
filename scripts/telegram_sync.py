@@ -11,7 +11,7 @@ Commandes (envoyées au bot, uniquement par les IDs autorisés) :
       Titre de l'article              (2e ligne)
       Contenu...                      (lignes suivantes, un lien http(s) est détecté)
 """
-import json, os, re, sys, unicodedata, urllib.parse, urllib.request, uuid
+import json, os, re, sys, unicodedata, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -129,8 +129,13 @@ def apply_structured(content, d, now):
 
 
 def http_json(req, timeout=60):
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    req.add_header("User-Agent", "pensebete-sync/1.0")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        print(f"HTTP {e.code} sur {req.full_url} : {e.read()[:400].decode('utf-8', 'replace')}")
+        raise
 
 
 def transcribe(token, file_id, groq_key):
