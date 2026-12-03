@@ -61,7 +61,61 @@ def ensure_section(content, name):
     return s
 
 
-def handle(content, text, now):
+CONFIRM_TTL = 600  # secondes pendant lesquelles un « oui » reste valable
+YES = {"oui", "ouais", "yes", "ok", "okay", "confirme", "confirmer", "dac", "daccord", "vas y", "vasy", "c est bon"}
+NO = {"non", "nan", "annule", "annuler", "stop", "laisse", "laisse tomber", "surtout pas"}
+
+
+def norm_answer(text):
+    t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z ]+", " ", t.replace("'", " ")).split()
+
+
+def classify_answer(text):
+    w = " ".join(norm_answer(text))
+    short = len(w.split()) <= 4  # une vraie note longue ne doit jamais valoir confirmation
+    if w in YES or (short and w.startswith("oui")):
+        return "yes"
+    if w in NO or (short and w.startswith("non")):
+        return "no"
+    return None
+
+
+def ask_delete_confirmation(content, state, name, chat_id, ts):
+    """Mémorise la suppression demandée et pose la question. Retourne (réponse, modifié)."""
+    sec = find_section(content, name) if name else None
+    if not sec:
+        return f"Rubrique « {name.strip() if name else ''} » introuvable : rien supprimé.", False
+    state["pending_delete"] = {"section": sec["id"], "chat_id": chat_id, "ts": ts}
+    n = len(sec["items"])
+    return (
+        f"⚠️ Supprimer la rubrique « {sec['title']} » et ses {n} article{'s' if n > 1 else ''} ? "
+        "Réponds « oui » pour confirmer, « non » pour annuler (valable 10 min).",
+        False,
+    )
+
+
+def resolve_pending_delete(content, state, text, chat_id, ts):
+    """Si une suppression attend confirmation, traite la réponse. Retourne (réponse, modifié) ou None."""
+    pd = state.get("pending_delete")
+    if not pd or pd.get("chat_id") != chat_id:
+        return None
+    state.pop("pending_delete", None)  # une seule chance : toute autre réponse annule
+    if ts - pd.get("ts", 0) > CONFIRM_TTL:
+        return None
+    answer = classify_answer(text)
+    if answer == "no":
+        return "Suppression annulée.", False
+    if answer == "yes":
+        sec = next((x for x in content["sections"] if x["id"] == pd["section"]), None)
+        if not sec:
+            return "Cette rubrique n'existe plus.", False
+        content["sections"].remove(sec)
+        return f"Rubrique « {sec['title']} » supprimée.", True
+    return None  # autre message : la demande est abandonnée, on le traite normalement
+
+
+def handle(content, text, now, state=None, chat_id=None, ts=0):
     """Applique un message au contenu. Retourne (réponse, modifié)."""
     text = (text or "").strip()
     if not text:
@@ -83,6 +137,8 @@ def handle(content, text, now):
         ensure_section(content, arg)
         return (f"La rubrique « {arg} » existe déjà.", False) if existed else (f"Rubrique « {arg} » créée.", True)
     if cmd == "/supprimer":
+        if state is not None:
+            return ask_delete_confirmation(content, state, arg, chat_id, ts)
         s = find_section(content, arg) if arg else None
         if not s:
             return "Rubrique introuvable.", False
@@ -111,7 +167,7 @@ def add_item(content, section_name, title, body, url, now):
     return sec
 
 
-def apply_structured(content, d, now):
+def apply_structured(content, d, now, state=None, chat_id=None, ts=0):
     """Applique la décision structurée de Claude. Retourne (réponse, modifié)."""
     action = d.get("action")
     if action == "create_section" and (d.get("section") or "").strip():
@@ -120,6 +176,8 @@ def apply_structured(content, d, now):
         name = d["section"].strip()
         return (f"La rubrique « {name} » existe déjà.", False) if existed else (f"Rubrique « {name} » créée.", True)
     if action == "delete_section" and (d.get("section") or "").strip():
+        if state is not None:
+            return ask_delete_confirmation(content, state, d["section"], chat_id, ts)
         sec = find_section(content, d["section"])
         if not sec:
             return f"Rubrique « {d['section'].strip()} » introuvable : rien supprimé.", False
@@ -346,14 +404,18 @@ def main():
                     prefix = f"🎙 « {text} »\n"
                     if not text:
                         reply, mod = "Je n'ai rien entendu dans ce message.", False
-            if text and text.lstrip().startswith(("/", "#")):
-                reply, mod = handle(content, text, now)
+            ts = msg.get("date", 0)
+            resolved = resolve_pending_delete(content, state, text, chat_id, ts) if text else None
+            if resolved:
+                reply, mod = resolved
+            elif text and text.lstrip().startswith(("/", "#")):
+                reply, mod = handle(content, text, now, state, chat_id, ts)
             elif text:
                 needed = claude_key if os.environ.get("LLM_PROVIDER", "groq").lower() == "anthropic" else groq_key
                 if not needed:
                     reply, mod = "Clé API du fournisseur IA absente : utilise /aide pour le format manuel.", False
                 else:
-                    reply, mod = apply_structured(content, ask_llm(text, content, groq_key, claude_key), now)
+                    reply, mod = apply_structured(content, ask_llm(text, content, groq_key, claude_key), now, state, chat_id, ts)
             elif not voice:
                 reply, mod = None, False
         except Exception as e:
