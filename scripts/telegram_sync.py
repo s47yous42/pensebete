@@ -289,10 +289,19 @@ def main():
 
     content = load(CONTENT, {"title": "Pense-bête", "sections": []})
     state = load(STATE, {"offset": 0})
-    res = tg(token, "getUpdates", offset=state["offset"], timeout=0, allowed_updates=json.dumps(["message"]))
+    webhook_json = os.environ.get("UPDATE_JSON", "").strip()
+    if webhook_json and webhook_json != "null":
+        updates = [json.loads(webhook_json)]  # mode webhook : un seul message, transmis par Cloudflare
+    else:
+        try:
+            updates = tg(token, "getUpdates", offset=state["offset"], timeout=0,
+                         allowed_updates=json.dumps(["message"])).get("result", [])
+        except urllib.error.HTTPError as e:
+            print(f"getUpdates indisponible (HTTP {e.code}) : webhook actif ? Rien à relever.")
+            return 0
     changed = False
     fails = state.setdefault("fails", {})
-    for upd in res.get("result", []):
+    for upd in updates:
         msg = upd.get("message") or {}
         chat_id = str((msg.get("chat") or {}).get("id", ""))
         sender = str((msg.get("from") or {}).get("id", ""))
@@ -329,7 +338,7 @@ def main():
         except Exception as e:
             print("Erreur de traitement :", repr(e))
             n = fails.get(str(upd["update_id"]), 0) + 1
-            if n < 3:  # on réessaie au prochain passage au lieu de perdre le message
+            if n < 3 and not webhook_json:  # on réessaie au prochain passage au lieu de perdre le message
                 fails[str(upd["update_id"])] = n
                 print(f"Tentative {n}/3 échouée, le message sera retraité.")
                 break

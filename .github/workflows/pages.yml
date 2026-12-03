@@ -4,40 +4,57 @@ on:
   push:
     branches: [main, claude/magical-ptolemy-oekzwj]
   schedule:
-    - cron: "*/5 * * * *"   # relève les nouveaux messages Telegram
+    - cron: "*/30 * * * *"   # filet de sécurité (mode sans webhook)
   workflow_dispatch:
+  repository_dispatch:
+    types: [telegram]        # déclenché instantanément par le Worker Cloudflare
 
 permissions:
   contents: write
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  sync:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Récupérer les messages Telegram
+      - name: Traiter le(s) message(s) Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ALLOWED_IDS: ${{ secrets.TELEGRAM_ALLOWED_IDS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          UPDATE_JSON: ${{ toJson(github.event.client_payload.update) }}
         run: python3 scripts/telegram_sync.py
-      - name: Commit des changements
+      - name: Commit (avec réessais si plusieurs messages arrivent en même temps)
         run: |
           git config user.name "telegram-bot"
           git config user.email "telegram-bot@users.noreply.github.com"
           git add site/data data/state.json
-          git diff --cached --quiet || { git commit -m "Mise à jour depuis Telegram"; git push; }
+          git diff --cached --quiet && exit 0
+          git commit -m "Mise à jour depuis Telegram"
+          BR=$(git rev-parse --abbrev-ref HEAD)
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin "$BR" && git push origin "HEAD:$BR" && exit 0
+            sleep $((i * 3))
+          done
+          exit 1
+
+  deploy:
+    needs: sync
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}   # dernière version, messages inclus
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
