@@ -103,6 +103,7 @@
       entry("#" + encodeURIComponent(s.id), s.title, s.items.length, !query && current.kind === "section" && current.section.id === s.id);
     });
     placeMarker();
+    updateFades();
   }
 
   function placeMarker() {
@@ -115,6 +116,13 @@
     if (trackEl.scrollWidth > trackEl.clientWidth) {
       trackEl.scrollTo({ left: Math.max(0, a.parentNode.offsetLeft - (trackEl.clientWidth - a.offsetWidth) / 2), behavior: reduceMotion ? "auto" : "smooth" });
     }
+  }
+
+  // Dégradés aux extrémités des onglets pour montrer qu'ils défilent.
+  function updateFades() {
+    var max = trackEl.scrollWidth - trackEl.clientWidth, x = trackEl.scrollLeft;
+    trackEl.style.setProperty("--fl", max > 2 && x > 2 ? "28px" : "0px");
+    trackEl.style.setProperty("--fr", max > 2 && x < max - 2 ? "28px" : "0px");
   }
 
   function dateStub(iso) {
@@ -245,7 +253,8 @@
     if (e.key === "/" && tag !== "input" && tag !== "textarea") { e.preventDefault(); qEl.focus(); }
     else if (e.key === "Escape" && document.activeElement === qEl) { qEl.value = ""; query = ""; render(); }
   });
-  window.addEventListener("resize", function () { clearTimeout(navTimer); navTimer = setTimeout(function () { placeMarker(); measureClamps(); }, 120); });
+  trackEl.addEventListener("scroll", updateFades, { passive: true });
+  window.addEventListener("resize", function () { clearTimeout(navTimer); navTimer = setTimeout(function () { placeMarker(); measureClamps(); updateFades(); }, 120); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeMarker(); measureClamps(); });
 
   fetch("data/content.json", { cache: "no-cache" })
