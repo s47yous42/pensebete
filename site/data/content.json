@@ -56,6 +56,11 @@
       "id": "france",
       "title": "France",
       "items": []
+    },
+    {
+      "id": "mecanique",
+      "title": "Mécanique",
+      "items": []
     }
   ]
 }
