@@ -41,5 +41,14 @@ class S(unittest.TestCase):
         r, m = apply_structured(c, {"action": "add_item", "section": "", "title": "x"}, "n")
         self.assertFalse(m)
 
+class D(unittest.TestCase):
+    def test_delete(self):
+        c = {"sections": [{"id": "algerie", "title": "Algérie", "items": [{"id": "1"}]}]}
+        r, m = apply_structured(c, {"action": "delete_section", "section": "algérie"}, "n")
+        self.assertTrue(m)
+        self.assertEqual(c["sections"], [])
+        r, m = apply_structured(c, {"action": "delete_section", "section": "x"}, "n")
+        self.assertFalse(m)
+
 if __name__ == "__main__":
     unittest.main()
