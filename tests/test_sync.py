@@ -1,6 +1,6 @@
 import sys, os, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
-from telegram_sync import handle, slugify
+from telegram_sync import handle, slugify, apply_structured
 
 NOW = "2026-12-03T12:00:00+00:00"
 
@@ -28,6 +28,17 @@ class T(unittest.TestCase):
 
     def test_bad_format(self):
         r, m = handle(self.c, "#BIM", NOW)
+        self.assertFalse(m)
+
+class S(unittest.TestCase):
+    def test_structured(self):
+        c = {"sections": []}
+        r, m = apply_structured(c, {"action": "add_item", "section": "IA Bâtiment", "title": "T", "body": "B", "url": "javascript:x"}, "n")
+        self.assertTrue(m)
+        self.assertEqual(c["sections"][0]["items"][0]["url"], "")
+        r, m = apply_structured(c, {"action": "none", "reply": "Quelle rubrique ?"}, "n")
+        self.assertEqual((r, m), ("Quelle rubrique ?", False))
+        r, m = apply_structured(c, {"action": "add_item", "section": "", "title": "x"}, "n")
         self.assertFalse(m)
 
 if __name__ == "__main__":

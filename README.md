@@ -18,3 +18,8 @@ Titre de l'article
 Contenu… https://lien-optionnel
 ```
 Seuls les IDs autorisés peuvent publier.
+
+## Voix + Claude
+Un message vocal (ou texte libre) est transcrit par Groq Whisper, puis Claude choisit la rubrique et rédige l'article.
+Secrets supplémentaires : `GROQ_API_KEY` (groq.com), `ANTHROPIC_API_KEY` (console.anthropic.com).
+Claude ne modifie que le contenu (`site/data/content.json`), jamais le code du site.
