@@ -1,55 +1,262 @@
 (function () {
-  var nav = document.getElementById("nav"), main = document.getElementById("main");
-  var data = { sections: [] };
+  "use strict";
 
-  function el(tag, attrs, text) {
+  var indexEl = document.getElementById("index"),
+    trackEl = document.getElementById("track"),
+    markerEl = document.getElementById("marker"),
+    headEl = document.getElementById("head"),
+    listEl = document.getElementById("list"),
+    qEl = document.getElementById("q"),
+    mainEl = document.getElementById("notes");
+  var data = { title: "Pense-bête", sections: [] };
+  var query = "";
+  var reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- utilitaires ---------- */
+  function el(tag, cls, text) {
     var e = document.createElement(tag);
-    for (var k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
   }
+  function plural(n, one, many) { return n + " " + (n > 1 ? many : one); }
   function safeUrl(u) { return /^https?:\/\//i.test(u || "") ? u : ""; }
-  function fmt(d) {
-    var t = new Date(d);
-    return isNaN(t) ? "" : t.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return u; } }
+
+  // Version « sans accents, minuscule » de même longueur, pour surligner sans tenir compte des accents.
+  function fold(s) {
+    var out = "";
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+      out += c.length ? c.charAt(0) : s.charAt(i);
+    }
+    return out;
+  }
+  function terms(q) { return fold(q).split(/\s+/).filter(Boolean); }
+
+  function highlight(parent, text, ts) {
+    if (!ts.length) { parent.appendChild(document.createTextNode(text)); return; }
+    var f = fold(text), ranges = [];
+    ts.forEach(function (t) {
+      for (var i = f.indexOf(t); i !== -1; i = f.indexOf(t, i + t.length)) ranges.push([i, i + t.length]);
+    });
+    ranges.sort(function (a, b) { return a[0] - b[0]; });
+    var merged = [];
+    ranges.forEach(function (r) {
+      var last = merged[merged.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]); else merged.push(r);
+    });
+    var pos = 0;
+    merged.forEach(function (r) {
+      if (r[0] > pos) parent.appendChild(document.createTextNode(text.slice(pos, r[0])));
+      parent.appendChild(el("mark", null, text.slice(r[0], r[1])));
+      pos = r[1];
+    });
+    if (pos < text.length) parent.appendChild(document.createTextNode(text.slice(pos)));
+  }
+
+  // Texte d'une note : les liens http(s) deviennent cliquables, le reste est du texte brut.
+  function renderText(parent, text, ts) {
+    text.split(/(https?:\/\/[^\s<>"']+)/g).forEach(function (part, i) {
+      if (i % 2 === 0) { highlight(parent, part, ts); return; }
+      var trail = (part.match(/[.,;:!?)\]]+$/) || [""])[0];
+      var url = part.slice(0, part.length - trail.length);
+      var a = el("a", null, url);
+      a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      parent.appendChild(a);
+      if (trail) parent.appendChild(document.createTextNode(trail));
+    });
+  }
+
+  /* ---------- données ---------- */
+  function allNotes() {
+    var out = [];
+    data.sections.forEach(function (s) {
+      s.items.forEach(function (it) { out.push({ it: it, s: s, t: new Date(it.date).getTime() || 0 }); });
+    });
+    return out.sort(function (a, b) { return b.t - a.t; });
+  }
+
+  function route() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    if (id && id !== "tout") {
+      var s = data.sections.find(function (x) { return x.id === id; });
+      if (s) return { kind: "section", section: s };
+    }
+    return { kind: "all" };
+  }
+
+  /* ---------- rendu ---------- */
+  function renderIndex(current) {
+    indexEl.replaceChildren();
+    var total = allNotes().length;
+    function entry(href, label, n, active) {
+      var li = el("li"), a = el("a");
+      a.href = href;
+      a.appendChild(el("span", null, label));
+      a.appendChild(el("span", "n", String(n)));
+      if (active) a.setAttribute("aria-current", "page");
+      li.appendChild(a); indexEl.appendChild(li);
+    }
+    entry("#tout", "Toutes les notes", total, !query && current.kind === "all");
+    data.sections.forEach(function (s) {
+      entry("#" + encodeURIComponent(s.id), s.title, s.items.length, !query && current.kind === "section" && current.section.id === s.id);
+    });
+    placeMarker();
+  }
+
+  function placeMarker() {
+    var a = indexEl.querySelector('[aria-current="page"]');
+    if (!a) { markerEl.style.setProperty("--mh", "0px"); markerEl.style.setProperty("--mw", "0px"); return; }
+    markerEl.style.setProperty("--my", a.parentNode.offsetTop + "px");
+    markerEl.style.setProperty("--mh", a.parentNode.offsetHeight + "px");
+    markerEl.style.setProperty("--mx", a.parentNode.offsetLeft + "px");
+    markerEl.style.setProperty("--mw", a.parentNode.offsetWidth + "px");
+    if (trackEl.scrollWidth > trackEl.clientWidth) {
+      trackEl.scrollTo({ left: Math.max(0, a.parentNode.offsetLeft - (trackEl.clientWidth - a.offsetWidth) / 2), behavior: reduceMotion ? "auto" : "smooth" });
+    }
+  }
+
+  function dateStub(iso) {
+    var d = new Date(iso), t = el("time", "stub");
+    if (isNaN(d)) return t;
+    t.dateTime = iso;
+    t.appendChild(el("span", "d", String(d.getDate()).padStart(2, "0")));
+    t.appendChild(el("span", "m", d.toLocaleDateString("fr-FR", { month: "short" })));
+    if (d.getFullYear() !== new Date().getFullYear()) t.appendChild(el("span", "y", String(d.getFullYear())));
+    return t;
+  }
+
+  function renderNote(n, showSection, ts) {
+    var art = el("article", "note"), body = el("div");
+    art.id = "n-" + n.s.id + "-" + n.it.id;
+    art.appendChild(dateStub(n.it.date));
+    var h = el("h3"); highlight(h, n.it.title || "", ts); body.appendChild(h);
+    if (n.it.body) {
+      var p = el("p", "text clamp"); renderText(p, n.it.body, ts); body.appendChild(p);
+      var btn = el("button", "more", "Lire la suite");
+      btn.type = "button"; btn.hidden = true; btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", function () {
+        var open = p.classList.toggle("clamp") === false;
+        btn.setAttribute("aria-expanded", String(open));
+        btn.textContent = open ? "Réduire" : "Lire la suite";
+      });
+      body.appendChild(btn);
+    }
+    var u = safeUrl(n.it.url);
+    if (u && (n.it.body || "").indexOf(u) === -1) {
+      var src = el("a", "src", host(u));
+      src.href = u; src.target = "_blank"; src.rel = "noopener noreferrer";
+      body.appendChild(src);
+    }
+    var d = new Date(n.it.date);
+    if (showSection || !isNaN(d)) {
+      var meta = el("div", "meta");
+      if (showSection) {
+        var r = el("a", null, n.s.title); r.href = "#" + encodeURIComponent(n.s.id); meta.appendChild(r);
+      }
+      if (!isNaN(d)) meta.appendChild(el("span", null, d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
+      body.appendChild(meta);
+    }
+    art.appendChild(body);
+    return art;
+  }
+
+  function measureClamps() {
+    listEl.querySelectorAll(".note").forEach(function (note) {
+      var p = note.querySelector(".text"), b = note.querySelector(".more");
+      if (!p || !b) return;
+      if (p.classList.contains("clamp")) b.hidden = p.scrollHeight - p.clientHeight < 2;
+    });
+  }
+
+  function head(title, sub, withClear) {
+    headEl.replaceChildren();
+    headEl.appendChild(el("h1", withClear ? "compact" : null, title));
+    if (sub) headEl.appendChild(el("p", null, sub));
+    if (withClear) {
+      var c = el("button", "clear", "Effacer la recherche"); c.type = "button";
+      c.addEventListener("click", function () { qEl.value = ""; query = ""; render(); qEl.focus(); });
+      headEl.appendChild(c);
+    }
+  }
+
+  function lastLabel(notes) {
+    if (!notes.length) return "";
+    var d = new Date(notes[0].it.date);
+    if (isNaN(d)) return "";
+    return "dernière note le " + d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) +
+      " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   }
 
   function render() {
-    var id = decodeURIComponent(location.hash.slice(1));
-    var sections = data.sections;
-    var cur = sections.find(function (s) { return s.id === id; }) || sections[0];
+    var current = route(), ts = terms(query), notes, showSection, title, sub;
+    renderIndex(current);
+    listEl.replaceChildren();
 
-    nav.replaceChildren();
-    sections.forEach(function (s) {
-      var a = el("a", { href: "#" + encodeURIComponent(s.id) }, s.title);
-      a.appendChild(el("small", null, String(s.items.length)));
-      if (cur && s.id === cur.id) a.setAttribute("aria-current", "true");
-      nav.appendChild(a);
-    });
+    if (!data.sections.length) {
+      head(data.title || "Pense-bête", "");
+      listEl.appendChild(statePara("Aucune rubrique pour l'instant. ", "Envoie « Crée une rubrique … » à ton bot Telegram."));
+      return;
+    }
 
-    main.replaceChildren();
-    if (!cur) { main.appendChild(el("p", { class: "empty" }, "Aucune rubrique pour le moment.")); return; }
-    main.appendChild(el("h2", null, cur.title));
-    if (!cur.items.length) main.appendChild(el("p", { class: "empty" }, "Rien ici pour l'instant."));
-    cur.items.forEach(function (it) {
-      var a = el("article");
-      a.appendChild(el("h3", null, it.title));
-      a.appendChild(el("time", { datetime: it.date }, fmt(it.date)));
-      if (it.body) a.appendChild(el("p", null, it.body));
-      var u = safeUrl(it.url);
-      if (u) { var l = el("a", { class: "ext", href: u, target: "_blank", rel: "noopener noreferrer" }, u); a.appendChild(l); }
-      main.appendChild(a);
-    });
+    if (ts.length) {
+      notes = allNotes().filter(function (n) {
+        var hay = fold(n.it.title + " " + (n.it.body || "") + " " + n.s.title);
+        return ts.every(function (t) { return hay.indexOf(t) !== -1; });
+      });
+      showSection = true;
+      title = "Résultats pour « " + query.trim() + " »";
+      sub = notes.length ? plural(notes.length, "note trouvée", "notes trouvées") : "";
+      head(title, sub, true);
+      document.title = title + " — " + data.title;
+      if (!notes.length) listEl.appendChild(statePara("Aucune note ne contient ces mots. ", "Essaie un seul mot ou vérifie l'orthographe."));
+    } else if (current.kind === "section") {
+      notes = allNotes().filter(function (n) { return n.s.id === current.section.id; });
+      showSection = false;
+      head(current.section.title, notes.length ? plural(notes.length, "note", "notes") + ", " + lastLabel(notes) : "");
+      document.title = current.section.title + " — " + data.title;
+      if (!notes.length) listEl.appendChild(statePara("Rien dans « " + current.section.title + " » pour l'instant. ", "Dicte une note à ton bot Telegram pour la remplir."));
+    } else {
+      notes = allNotes();
+      showSection = true;
+      head("Toutes les notes", notes.length ? plural(notes.length, "note", "notes") + " dans " + plural(data.sections.length, "rubrique", "rubriques") + ", " + lastLabel(notes) : "");
+      document.title = data.title;
+      if (!notes.length) listEl.appendChild(statePara("Aucune note pour l'instant. ", "Dicte ta première note à ton bot Telegram."));
+    }
+
+    var frag = document.createDocumentFragment();
+    notes.forEach(function (n) { frag.appendChild(renderNote(n, showSection, ts)); });
+    listEl.appendChild(frag);
+    requestAnimationFrame(measureClamps);
   }
 
+  function statePara(strong, rest) {
+    var p = el("p", "state"); p.appendChild(el("strong", null, strong)); p.appendChild(document.createTextNode(rest)); return p;
+  }
+
+  /* ---------- événements ---------- */
+  var navTimer;
+  window.addEventListener("hashchange", function () { qEl.value = ""; query = ""; render(); window.scrollTo(0, 0); });
+  qEl.addEventListener("input", function () { query = qEl.value; render(); });
+  document.getElementById("search").addEventListener("submit", function (e) { e.preventDefault(); qEl.blur(); });
+  document.addEventListener("keydown", function (e) {
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (e.key === "/" && tag !== "input" && tag !== "textarea") { e.preventDefault(); qEl.focus(); }
+    else if (e.key === "Escape" && document.activeElement === qEl) { qEl.value = ""; query = ""; render(); }
+  });
+  window.addEventListener("resize", function () { clearTimeout(navTimer); navTimer = setTimeout(function () { placeMarker(); measureClamps(); }, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeMarker(); measureClamps(); });
+
   fetch("data/content.json", { cache: "no-cache" })
-    .then(function (r) { return r.json(); })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (d) {
-      data = d;
-      document.getElementById("site-title").textContent = d.title || "Pense-bête";
-      document.title = d.title || "Pense-bête";
+      data = { title: d.title || "Pense-bête", sections: d.sections || [] };
+      document.getElementById("site-title").textContent = data.title;
       render();
     })
-    .catch(function () { main.replaceChildren(el("p", { class: "empty" }, "Impossible de charger le contenu.")); });
-  window.addEventListener("hashchange", render);
+    .catch(function () {
+      head("Pense-bête", "");
+      listEl.replaceChildren(statePara("Impossible de charger les notes. ", "Recharge la page. Si le problème continue, vérifie la dernière publication dans l'onglet Actions du dépôt GitHub."));
+    });
 })();
