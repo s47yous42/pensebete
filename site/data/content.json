@@ -18,6 +18,11 @@
       "id": "auto",
       "title": "auto",
       "items": []
+    },
+    {
+      "id": "voiture",
+      "title": "voiture",
+      "items": []
     }
   ]
 }
