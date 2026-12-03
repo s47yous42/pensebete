@@ -324,7 +324,7 @@
   window.addEventListener("resize", function () { clearTimeout(navTimer); navTimer = setTimeout(function () { placeMarker(); measureClamps(); updateFades(); }, 120); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeMarker(); measureClamps(); });
 
-  fetch("data/content.json", { cache: "no-cache" })
+  fetch("data/content.json?t=" + Date.now(), { cache: "no-store" })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (d) {
       data = { title: d.title || "Pense-bête", sections: d.sections || [] };
