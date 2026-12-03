@@ -47,7 +47,9 @@ a { color: inherit; }
 }
 main { padding: 48px 40px 120px 48px; min-width: 0; outline: none; }
 
-.top { display: flex; flex-direction: column; gap: 28px; }
+.top { position: relative; display: flex; flex-direction: column; gap: 28px; }
+.lock { position: absolute; top: -8px; right: 0; width: 40px; height: 40px; display: grid; place-items: center; background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.lock:hover { color: var(--ink); }
 .stub .t { display: none; }
 .brand { text-decoration: none; font: 800 1.35rem/1 var(--display); font-stretch: 125%; letter-spacing: -.01em; }
 .search input {
@@ -132,6 +134,7 @@ mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: 
   .top { flex-direction: row; align-items: center; gap: 14px; padding: 10px 16px; }
   .brand { font-size: 1.1rem; white-space: nowrap; }
   .search { flex: 1; min-width: 0; }
+  .lock { position: static; flex: none; width: 44px; height: 44px; margin-right: -8px; }
   nav { position: sticky; top: 0; z-index: 5; background: var(--page); border-bottom: 1px solid var(--rule); }
   .track { overflow-x: auto; scrollbar-width: none; padding: 0 16px; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%); }
   .track::-webkit-scrollbar { display: none; }
@@ -182,3 +185,17 @@ mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: 
 @media (prefers-reduced-motion: reduce) {
   .marker { transition: none; }
 }
+
+/* ---------- écran de mot de passe ---------- */
+.gate { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.gate[hidden], .shell[hidden] { display: none; }
+.gate-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+.gate-card h1 { margin: 0 0 14px; font: 800 2rem/1.05 var(--display); font-stretch: 125%; letter-spacing: -.015em; }
+.gate-card label { font: 600 .95rem var(--display); }
+.gate-card input[type="password"] { width: 100%; padding: 13px 14px; font: 500 1rem var(--display); background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; }
+.gate-keep { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; }
+.gate-keep input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.gate-card button { min-height: 48px; padding: 0 18px; font: 700 1rem var(--display); color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 4px; cursor: pointer; }
+.gate-card button:disabled { opacity: .6; cursor: wait; }
+.gate-error { margin: 0; color: #b3261e; font: 600 .95rem var(--display); }
+@media (prefers-color-scheme: dark) { .gate-error { color: #ff8a80; } }

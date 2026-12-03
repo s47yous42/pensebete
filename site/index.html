@@ -15,7 +15,17 @@
 </head>
 <body>
 <a class="skip" href="#notes">Aller aux notes</a>
-<div class="shell">
+<section class="gate" id="gate" hidden>
+  <form class="gate-card" id="gate-form" autocomplete="on">
+    <h1>Pense-bête</h1>
+    <label for="pw">Mot de passe</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required>
+    <p class="gate-error" id="gate-error" role="alert" hidden></p>
+    <label class="gate-keep"><input type="checkbox" id="keep" checked> Rester connecté sur cet appareil</label>
+    <button type="submit">Ouvrir</button>
+  </form>
+</section>
+<div class="shell" hidden>
   <aside class="rail">
     <div class="top">
       <a class="brand" href="#" id="brand"><span id="site-title">Pense-bête</span></a>
@@ -23,6 +33,9 @@
         <label class="sr" for="q">Rechercher dans les notes</label>
         <input id="q" type="search" placeholder="Rechercher" enterkeyhint="search">
       </form>
+      <button class="lock" id="lock" type="button" aria-label="Verrouiller le site" title="Verrouiller">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      </button>
     </div>
     <nav aria-label="Rubriques">
       <div class="track" id="track">

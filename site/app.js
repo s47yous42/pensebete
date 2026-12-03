@@ -324,15 +324,62 @@
   window.addEventListener("resize", function () { clearTimeout(navTimer); navTimer = setTimeout(function () { placeMarker(); measureClamps(); updateFades(); }, 120); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeMarker(); measureClamps(); });
 
-  fetch("data/content.json?t=" + Date.now(), { cache: "no-store" })
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(function (d) {
-      data = { title: d.title || "Pense-bête", sections: d.sections || [] };
-      document.getElementById("site-title").textContent = data.title;
-      render();
-    })
-    .catch(function () {
-      head("Pense-bête", "");
-      listEl.replaceChildren(statePara("Impossible de charger les notes. ", "Recharge la page. Si le problème continue, vérifie la dernière publication dans l'onglet Actions du dépôt GitHub."));
+  function boot() {
+    fetch("data/content.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        data = { title: d.title || "Pense-bête", sections: d.sections || [] };
+        document.getElementById("site-title").textContent = data.title;
+        render();
+      })
+      .catch(function () {
+        head("Pense-bête", "");
+        listEl.replaceChildren(statePara("Impossible de charger les notes. ", "Recharge la page. Si le problème continue, vérifie la dernière publication dans l'onglet Actions du dépôt GitHub."));
+      });
+  }
+
+  /* ---------- écran de mot de passe (verrou simple, côté navigateur) ---------- */
+  var AUTH_HASH = "5211f90db2a2e96eb5227a3ced2dd59dc2b2a8cb8c64cea3a3a63a6b0817292a";
+  var gateEl = document.getElementById("gate"), shellEl = document.querySelector(".shell"),
+    gateForm = document.getElementById("gate-form"), pwEl = document.getElementById("pw"),
+    gateErr = document.getElementById("gate-error"), started = false, fails = 0;
+
+  function hashPw(pw) {
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]).then(function (k) {
+      return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("pensebete-v1"), iterations: 200000 }, k, 256);
+    }).then(function (bits) {
+      return Array.from(new Uint8Array(bits)).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
     });
+  }
+  function unlock() {
+    gateEl.hidden = true; shellEl.hidden = false;
+    if (!started) { started = true; boot(); }
+  }
+  function showError(msg) { gateErr.textContent = msg; gateErr.hidden = false; }
+
+  document.getElementById("lock").addEventListener("click", function () {
+    store("pensebete.auth", ""); location.reload();
+  });
+  gateForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!(window.crypto && crypto.subtle)) { showError("Ouvre le site en https pour te connecter."); return; }
+    var btn = gateForm.querySelector("button"); btn.disabled = true; gateErr.hidden = true;
+    hashPw(pwEl.value).then(function (h) {
+      if (h === AUTH_HASH) {
+        if (document.getElementById("keep").checked) store("pensebete.auth", h);
+        pwEl.value = ""; unlock(); return;
+      }
+      fails++;
+      showError("Mot de passe incorrect. Réessaie.");
+      pwEl.select();
+      // ralentit les essais répétés
+      setTimeout(function () { btn.disabled = false; }, Math.min(fails, 5) * 700);
+    }).catch(function () { showError("Impossible de vérifier le mot de passe."); }).then(function () {
+      if (!btn.disabled || fails === 0) btn.disabled = false;
+    });
+  });
+
+  if (load("pensebete.auth") === AUTH_HASH) unlock();
+  else { gateEl.hidden = false; pwEl.focus(); }
 })();
