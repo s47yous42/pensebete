@@ -62,12 +62,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      - name: Laisser GitHub enregistrer l'artefact
+        run: sleep 6
       - id: deployment
         uses: actions/deploy-pages@v4
         continue-on-error: true   # échec intermittent quand deux messages arrivent presque ensemble
       - name: Attendre puis réessayer le déploiement
         if: steps.deployment.outcome == 'failure'
-        run: sleep 20
+        run: sleep 8
       - id: deployment_retry
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
