@@ -60,7 +60,15 @@
     {
       "id": "mecanique",
       "title": "Mécanique",
-      "items": []
+      "items": [
+        {
+          "id": "3",
+          "title": "Payer Wassim",
+          "body": "Il ne faut pas oublier de payer Wassim.",
+          "url": "",
+          "date": "2026-12-03T15:57:44+00:00"
+        }
+      ]
     }
   ]
 }
