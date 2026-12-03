@@ -46,6 +46,11 @@
       "id": "tunisie",
       "title": "Tunisie",
       "items": []
+    },
+    {
+      "id": "kabylie",
+      "title": "Kabylie",
+      "items": []
     }
   ]
 }
