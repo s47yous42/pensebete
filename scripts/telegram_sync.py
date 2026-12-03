@@ -275,6 +275,17 @@ def tg(token, method, **params):
         return json.load(r)
 
 
+def send(token, chat_id, text):
+    for attempt in range(1, 5):  # le réseau coupe parfois : on réessaie
+        try:
+            tg(token, "sendMessage", chat_id=chat_id, text=text[:4000])
+            return True
+        except Exception as e:
+            print(f"Réponse échouée (essai {attempt}/4) :", e)
+            time.sleep(2 * attempt)
+    return False
+
+
 def main():
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     allowed = {x.strip() for x in os.environ.get("TELEGRAM_ALLOWED_IDS", "").split(",") if x.strip()}
@@ -301,6 +312,7 @@ def main():
             return 0
     changed = False
     fails = state.setdefault("fails", {})
+    pending = []
     for upd in updates:
         msg = upd.get("message") or {}
         chat_id = str((msg.get("chat") or {}).get("id", ""))
@@ -349,16 +361,18 @@ def main():
             reply = prefix + reply
         changed |= mod
         if reply:
-            for attempt in range(1, 5):  # le réseau coupe parfois : on réessaie
-                try:
-                    tg(token, "sendMessage", chat_id=chat_id, text=reply[:4000])
-                    break
-                except Exception as e:
-                    print(f"Réponse échouée (essai {attempt}/4) :", e)
-                    time.sleep(2 * attempt)
+            if mod and os.environ.get("GITHUB_OUTPUT"):
+                # modification du site : on confirmera après la publication réussie
+                pending.append({"chat_id": chat_id, "text": reply})
+            else:
+                send(token, chat_id, reply)
     if changed:
         save(CONTENT, content)
     save(STATE, state)
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write("pending=" + json.dumps(pending, ensure_ascii=False) + "\n")
     print("Contenu modifié." if changed else "Aucun changement de contenu.")
     return 0
 
