@@ -11,7 +11,7 @@ Commandes (envoyées au bot, uniquement par les IDs autorisés) :
       Titre de l'article              (2e ligne)
       Contenu...                      (lignes suivantes, un lien http(s) est détecté)
 """
-import json, os, re, sys, unicodedata, urllib.error, urllib.parse, urllib.request, uuid
+import json, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -340,10 +340,13 @@ def main():
             reply = prefix + reply
         changed |= mod
         if reply:
-            try:
-                tg(token, "sendMessage", chat_id=chat_id, text=reply)
-            except Exception as e:  # la réponse n'est pas critique
-                print("Réponse échouée :", e)
+            for attempt in range(1, 5):  # le réseau coupe parfois : on réessaie
+                try:
+                    tg(token, "sendMessage", chat_id=chat_id, text=reply[:4000])
+                    break
+                except Exception as e:
+                    print(f"Réponse échouée (essai {attempt}/4) :", e)
+                    time.sleep(2 * attempt)
     if changed:
         save(CONTENT, content)
     save(STATE, state)
