@@ -1,4 +1,10 @@
 {
   "title": "Pense-bête",
-  "sections": []
+  "sections": [
+    {
+      "id": "automobile",
+      "title": "automobile",
+      "items": []
+    }
+  ]
 }
